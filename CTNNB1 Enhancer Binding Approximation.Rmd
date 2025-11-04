@@ -1,0 +1,349 @@
+---
+title: "CTNNB1 Enhancer Binding Approximation"
+author: "Mason Lynch"
+date: "2025-10-18"
+output: html_document
+---
+
+Setup
+```{r}
+#Load packages
+library(rtracklayer)
+library(GenomicRanges)
+
+#Set Working Directory
+setwd("/Users/mplynch/Desktop/GRFP Preliminary/")
+```
+
+
+Load Data
+```{r}
+#Estaras et al. Cardiac
+hesc_cm_wt_peaks <- read.table("Estaras_Cardiac/GSM2635678_Beta_WT_Act.annotated.peaks.bed.gz", header = TRUE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+hesc_cm_yapko_peaks <- read.table("Estaras_Cardiac/GSM2635679_Beta_YAP-_Act.annotated.peaks.bed.gz", header = TRUE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+
+#Kawata et al. iPSC
+iPSC_ttpos_21_peaks <- read.table("Kawata_iPSC/GSM3873119_b-catenin_std_D2-1_ChIP.2s.FDR1.peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+iPSC_ttpos_22_peaks <- read.table("Kawata_iPSC/GSM3873120_b-catenin_std_D2-2_ChIP.2s.FDR1.peak.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+iPSC_ttpos_31_peaks <- read.table("Kawata_iPSC/GSM3873121_b-catenin_std_D3-1_ChIP.2s.FDR1.peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+iPSC_ttpos_32_peaks <- read.table("Kawata_iPSC/GSM3873122_b-catenin_std_D3-2_ChIP.2s.FDR1.peak.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+iPSC_ttneg_21_peaks <- read.table("Kawata_iPSC/GSM3873123_b-catenin_TT-_D2-1_ChIP.2s.FDR1.peak.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+iPSC_ttneg_22_peaks <- read.table("Kawata_iPSC/GSM3873124_b-catenin_TT-_D2-2_ChIP.2s.FDR1.peak.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+
+#Watanabe et al. SW480
+sw480_peaks <- read.table("Watanabe_SW480/GSE53927_BetaCateninPeaks_peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+#Meyer et al. HSC
+hsc_untreated_peaks <- read.table("Meyer_HSC/GSM3315720_Bcat_ChIP_Untreated_peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+hsc_wnt_peaks <- read.table("Meyer_HSC/GSM3315720_Bcat_ChIP_Untreated_peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+
+#Shooshtarizadeh et al. LS180
+ls180_veh_peaks <- read.table("Shooshtarizadeh_LS180/GSM791407_LS180_bCat_Veh_peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+ls180_125D_peaks <- read.table("Shooshtarizadeh_LS180/GSM791408_LS180_bCat_125_peaks.bed.gz", header = FALSE, sep = "\t",
+                  stringsAsFactors = FALSE, fill = TRUE)
+
+```
+
+
+Label Columns
+```{r}
+#Label iPSC columns
+colnames(iPSC_ttpos_21_peaks) <- c("Chr", "Start", "End")
+colnames(iPSC_ttpos_22_peaks) <- c("Chr", "Start", "End")
+colnames(iPSC_ttpos_31_peaks) <- c("Chr", "Start", "End")
+colnames(iPSC_ttpos_32_peaks) <- c("Chr", "Start", "End")
+colnames(iPSC_ttneg_21_peaks) <- c("Chr", "Start", "End")
+colnames(iPSC_ttneg_22_peaks) <- c("Chr", "Start", "End")
+
+
+#Label SW480 columns
+colnames(sw480_peaks) <- c("Chr", "Start", "End", "PeakID", "Peak.Score")
+
+
+#Label HSC columns
+colnames(hsc_untreated_peaks) <- c("Chr", "Start", "End")
+colnames(hsc_wnt_peaks) <- c("Chr", "Start", "End")
+
+
+#Label ls180 columns
+colnames(ls180_veh_peaks) <- c("Chr", "Start", "End")
+colnames(ls180_125D_peaks) <- c("Chr", "Start", "End")
+```
+
+
+Remove Incomplete Entries and Convert to GRanges Format
+```{r}
+#List all .bed files
+peaks_dfs <- list(hesc_cm_wt_peaks, hesc_cm_yapko_peaks, iPSC_ttpos_21_peaks, iPSC_ttpos_22_peaks, iPSC_ttpos_31_peaks, iPSC_ttpos_32_peaks, iPSC_ttneg_21_peaks, iPSC_ttneg_22_peaks, sw480_peaks, hsc_untreated_peaks, hsc_wnt_peaks, ls180_veh_peaks, ls180_125D_peaks)
+
+
+#Convert Start and End to Numeric and Remove NAs
+for (i in seq_along(peaks_dfs)) {
+  peaks_dfs[[i]]$Start <- as.numeric(peaks_dfs[[i]]$Start)
+  peaks_dfs[[i]]$End <- as.numeric(peaks_dfs[[i]]$End)
+  peaks_dfs[[i]] <- peaks_dfs[[i]][complete.cases(peaks_dfs[[i]]$Chr) &
+                                     complete.cases(peaks_dfs[[i]]$Start) &
+                                     complete.cases(peaks_dfs[[i]]$End), ]
+}
+#Note: NAs introduced by coercion to the two hESC-CM files
+
+
+#Name peaks_dfs
+names(peaks_dfs) <- c("hesc_cm_wt_peaks", "hesc_cm_yapko_peaks", "iPSC_ttpos_21_peaks", "iPSC_ttpos_22_peaks", "iPSC_ttpos_31_peaks", "iPSC_ttpos_32_peaks", "iPSC_ttneg_21_peaks", "iPSC_ttneg_22_peaks", "sw480_peaks", "hsc_untreated_peaks", "hsc_wnt_peaks", "ls180_veh_peaks", "ls180_125D_peaks")
+
+
+#Convert all .bed files to GRanges files
+peaks_granges <- list()
+
+for (i in seq_along(peaks_dfs)) {
+  df <- peaks_dfs[[i]]
+  peaks_granges[[i]] <- GRanges(
+    seqnames = df$Chr,
+    ranges = IRanges(start = df$Start, end = df$End)
+    )
+}
+
+
+#Name GRanges File
+names(peaks_granges) <- names(peaks_dfs)
+```
+
+
+First Filter: Compile ChIP-Seq Peaks Appearing in More than One Sample (Remove Treatment Effects)
+```{r}
+#Determine peaks unique to each sample
+unique_peaks <- list()
+
+
+for (i in seq_along(peaks_granges)) {
+  gr <- peaks_granges[[i]]
+  others <- peaks_granges[-i]
+  combined_others <- GRanges()
+  for (f in others) {
+    combined_others <- c(combined_others, f)
+}
+  unique_peaks[[i]] <- subsetByOverlaps(gr, combined_others, invert = TRUE)
+}
+
+
+#Name unique_peaks
+names(unique_peaks) <- names(peaks_dfs)
+
+
+#Count unique peaks per GRanges file
+unique_peak_counts <- c()
+
+for (i in seq_along(unique_peaks)) {
+  unique_peak_counts[i] <- length(unique_peaks[[i]]) 
+}
+
+
+#Name unique_peak_counts
+names(unique_peak_counts) <- names(peaks_dfs)
+
+
+#Count unique peaks per sample
+#unique_peak_counts
+
+
+#Remove unique peaks from each sample
+peaks_granges_firstfilter <- list()
+
+for (i in seq_along(peaks_granges)) {
+  peaks_granges_firstfilter[[i]] <- subsetByOverlaps(peaks_granges[[i]], unique_peaks[[i]], invert = TRUE)
+  
+}
+
+
+#Name peaks_granges_firstfilter
+names(peaks_granges_firstfilter) <- names(peaks_dfs)
+```
+
+
+Combine Peaks from Each Experiment
+```{r}
+#Estaras et al. Cardiac
+hesc_cm_combined_peaks <- c(peaks_granges_firstfilter[["hesc_cm_wt_peaks"]], peaks_granges_firstfilter[["hesc_cm_yapko_peaks"]])
+
+
+#Kawata et al. iPSC
+iPSC_combined_peaks <- c(peaks_granges_firstfilter[["iPSC_ttpos_21_peaks"]], peaks_granges_firstfilter[["iPSC_ttpos_22_peaks"]], peaks_granges_firstfilter[["iPSC_ttpos_31_peaks"]], peaks_granges_firstfilter[["iPSC_ttpos_32_peaks"]], peaks_granges_firstfilter[["iPSC_ttneg_21_peaks"]], peaks_granges_firstfilter[["iPSC_ttneg_22_peaks"]])
+
+
+#Meyer et al. HSC
+hsc_combined_peaks <- c(peaks_granges_firstfilter[["hsc_untreated_peaks"]], peaks_granges_firstfilter[["hsc_wnt_peaks"]])
+
+
+#Colorectal Cancer: Shooshtarizadeh et al. LS180 and #atanabe et al. SW480
+colorectal_combined_peaks <- c(peaks_granges_firstfilter[["ls180_veh_peaks"]], peaks_granges_firstfilter[["ls180_125D_peaks"]], peaks_granges_firstfilter[["sw480_peaks"]])
+
+
+#List combined GRanges
+lineage_combined_peaks <- list(hesc_cm_combined_peaks, iPSC_combined_peaks, hsc_combined_peaks, colorectal_combined_peaks)
+
+
+#Name lineage_combined_peaks
+names(lineage_combined_peaks) <- c("hesc_cm_combined_peaks", "iPSC_combined_peaks", "hsc_combined_peaks", "colorectal_combined_peaks")
+```
+
+
+
+Second Filter: Remove Peaks that Score in only One Experiment (Remove Cell Lineage Specific Effects)
+```{r}
+#Determine peaks unique to each sample
+lineage_unique_peaks <- list()
+
+
+for (i in seq_along(lineage_combined_peaks)) {
+  gr <- lineage_combined_peaks[[i]]
+  others <- lineage_combined_peaks[-i]
+  combined_others <- GRanges()
+  for (f in others) {
+    combined_others <- c(combined_others, f)
+}
+  lineage_unique_peaks[[i]] <- subsetByOverlaps(gr, combined_others, invert = TRUE)
+}
+
+
+#Name lineage_unique_peaks
+names(lineage_unique_peaks) <- names(lineage_combined_peaks)
+
+
+#Count unique peaks per GRanges file
+lineage_unique_peak_counts <- c()
+
+for (i in seq_along(lineage_unique_peaks)) {
+  lineage_unique_peak_counts[i] <- length(lineage_unique_peaks[[i]]) 
+}
+
+
+#Name unique_peak_counts
+names(lineage_unique_peak_counts) <- names(lineage_unique_peaks)
+
+
+#Count unique peaks per sample
+#lineage_unique_peak_counts
+
+
+#Remove unique peaks from each sample
+peaks_granges_secondfilter <- list()
+
+for (i in seq_along(lineage_combined_peaks)) {
+  peaks_granges_secondfilter[[i]] <- subsetByOverlaps(lineage_combined_peaks[[i]], lineage_unique_peaks[[i]], invert = TRUE)
+  
+}
+
+
+#Name peaks_granges_secondfilter
+names(peaks_granges_secondfilter) <- names(lineage_combined_peaks)
+```
+
+
+
+Third Filter: Only Enhancers Common to All Lineages
+```{r}
+#List Shared Peaks
+peaks_granges_thirdfilter <- list()
+
+for (i in seq_along(peaks_granges_secondfilter)) {
+  gr <- peaks_granges_secondfilter[[i]]
+  others <- peaks_granges_secondfilter[-i]
+  combined_others <- GRanges()
+  for (f in others) {
+    combined_others <- c(combined_others, f)
+}
+  peaks_granges_thirdfilter[[i]] <- subsetByOverlaps(gr, combined_others, invert = FALSE)
+}
+
+
+#Name peaks_granges_thirdfilter
+names(peaks_granges_thirdfilter) <- names(peaks_granges_secondfilter)
+```
+
+
+Combine, Reduce, Save First Filtered Reads
+```{r}
+#Combine reads
+complete_first_filter <- GRanges()
+
+
+for (i in seq_along(peaks_granges_firstfilter)) {
+complete_first_filter <- c(complete_first_filter, peaks_granges_firstfilter[[i]])
+}
+
+
+#Reduce reads
+complete_first_filter <- reduce(complete_first_filter)
+
+
+#Export first filter
+#export(complete_first_filter, "CTNNB1_enhancers_firstfilter.bed", format = "BED")
+```
+
+
+
+Combine, Reduce, Save Second Filtered Reads
+```{r}
+#Combine reads
+complete_second_filter <- GRanges()
+
+
+for (i in seq_along(peaks_granges_secondfilter)) {
+complete_second_filter <- c(complete_second_filter, peaks_granges_secondfilter[[i]])
+}
+
+
+#Reduce reads
+complete_second_filter <- reduce(complete_second_filter)
+
+
+#Export first filter
+#export(complete_second_filter, "CTNNB1_enhancers_secondfilter.bed", format = "BED")
+```
+
+
+
+Combine, Reduce, Save Third Filtered Reads
+```{r}
+#Combine reads
+complete_third_filter <- GRanges()
+
+
+for (i in seq_along(peaks_granges_thirdfilter)) {
+complete_third_filter <- c(complete_third_filter, peaks_granges_thirdfilter[[i]])
+}
+
+
+#Reduce reads
+complete_third_filter <- reduce(complete_third_filter)
+
+
+#Export first filter
+#export(complete_third_filter, "CTNNB1_enhancers_thirdfilter.bed", format = "BED")
+```
+
+
+
+
+
+
+
+
+
+
